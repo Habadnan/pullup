@@ -1,0 +1,15 @@
+# Local Postgres + PostGIS matching Cloud SQL. Migrations in api/migrations run on first start.
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: pullup
+      POSTGRES_PASSWORD: pullup
+      POSTGRES_DB: pullup
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./api/migrations:/docker-entrypoint-initdb.d:ro
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:
