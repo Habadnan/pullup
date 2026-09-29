@@ -1,3 +1,9 @@
+import {
+  openMapLocations,
+  zipSchema,
+  placeQuerySchema,
+  type LocationService,
+} from "./locations.js";
 import Fastify, { type FastifyRequest } from "fastify";
 import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
@@ -33,6 +39,11 @@ const hangoutInput = z
     title: z.string().trim().min(1).max(80),
     description: z.string().trim().max(500).default(""),
     placeName: z.string().trim().min(1).max(120),
+    meetingAddress: z.string().trim().max(500).default(""),
+    placeId: z
+      .string()
+      .regex(/^(node|way|relation)\/\d+$/)
+      .optional(),
     latitude: z.number().min(-90).max(90),
     longitude: z.number().min(-180).max(180),
     startsAt: z.iso.datetime({ offset: true }),
@@ -47,8 +58,10 @@ const hangoutInput = z
     (b) => new Date(b.startsAt).getTime() > Date.now(),
     "Start must be in the future",
   );
-const selectHangout = `SELECT h.id, h.host_id AS "hostId", u.display_name AS "hostName", h.title, h.description,
- h.place_name AS "placeName", ST_Y(h.location::geometry) AS latitude, ST_X(h.location::geometry) AS longitude,
+const selectHangout = (
+  extra = "",
+) => `SELECT ${extra}h.id, h.host_id AS "hostId", u.display_name AS "hostName", h.title, h.description,
+ h.meeting_address AS "meetingAddress", h.place_id AS "placeId", h.place_name AS "placeName", ST_Y(h.location::geometry) AS latitude, ST_X(h.location::geometry) AS longitude,
  h.starts_at AS "startsAt", h.ends_at AS "endsAt", h.max_spots AS "maxSpots", h.cancelled_at AS "cancelledAt",
  (SELECT count(*)::int FROM attendees a WHERE a.hangout_id=h.id) AS "attendeeCount",
  EXISTS(SELECT 1 FROM attendees a WHERE a.hangout_id=h.id AND a.user_id=$1) AS joined,
@@ -60,7 +73,11 @@ const visible = `h.moderated_at IS NULL AND NOT u.deleting AND NOT EXISTS
 export async function buildApp(
   db: Pool,
   auth: IdentityService,
-  options: { logger?: boolean; rateLimit?: boolean } = {},
+  options: {
+    logger?: boolean;
+    rateLimit?: boolean;
+    locations?: LocationService;
+  } = {},
 ) {
   const app = Fastify({ logger: options.logger ?? true, bodyLimit: 16_384 });
   app.decorateRequest("identity", null);
@@ -147,7 +164,7 @@ export async function buildApp(
   }
   async function getHangout(id: string, userId: string) {
     const result = await db.query(
-      `${selectHangout} WHERE h.id=$2 AND ${visible}`,
+      `${selectHangout()} WHERE h.id=$2 AND ${visible}`,
       [userId, id],
     );
     if (!result.rowCount) fail(404, "Hangout not found");
@@ -157,6 +174,22 @@ export async function buildApp(
     await db.query("SELECT 1");
     return { ok: true };
   });
+  const locations = options.locations ?? openMapLocations();
+  app.get(
+    "/locations/zip/:zip",
+    { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } },
+    async (req) => {
+      const { zip } = z.object({ zip: zipSchema }).parse(req.params);
+      return locations.zip(zip);
+    },
+  );
+  app.get(
+    "/locations/places",
+    { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } },
+    async (req) => {
+      return locations.search(placeQuerySchema.parse(req.query));
+    },
+  );
   app.get("/me", async (req) => {
     const result = await db.query(
       'SELECT id, display_name AS "displayName", bio FROM users WHERE id=$1',
@@ -202,7 +235,7 @@ export async function buildApp(
     if (!result.rowCount) fail(404, "Profile not found");
     // Participation is private to the account owner; others see only hosted public hangouts.
     const hangouts = await db.query(
-      `${selectHangout} WHERE ${visible} AND h.cancelled_at IS NULL AND h.ends_at>now()
+      `${selectHangout()} WHERE ${visible} AND h.cancelled_at IS NULL AND h.ends_at>now()
       AND (h.host_id=$2 OR ($1=$2 AND EXISTS(SELECT 1 FROM attendees a WHERE a.hangout_id=h.id AND a.user_id=$2))) ORDER BY h.starts_at LIMIT 100`,
       [uid(req), id],
     );
@@ -217,8 +250,8 @@ export async function buildApp(
       })
       .parse(req.query);
     const result = await db.query(
-      `${selectHangout} WHERE ${visible} AND h.cancelled_at IS NULL AND h.ends_at>now()
-      AND ST_DWithin(h.location,ST_MakePoint($3,$2)::geography,$4) ORDER BY h.starts_at LIMIT 100`,
+      `${selectHangout('ST_Distance(h.location,ST_MakePoint($3,$2)::geography)/1609.344 AS "distanceMiles", ')} WHERE ${visible} AND h.cancelled_at IS NULL AND h.ends_at>now()
+      AND ST_DWithin(h.location,ST_MakePoint($3,$2)::geography,$4) ORDER BY "distanceMiles", h.starts_at LIMIT 100`,
       [uid(req), b.lat, b.lng, b.radius],
     );
     return { hangouts: result.rows };
@@ -227,8 +260,8 @@ export async function buildApp(
     const b = hangoutInput.parse(req.body);
     const result = await transaction(uid(req), (c) =>
       c.query(
-        `INSERT INTO hangouts(host_id,title,description,place_name,location,starts_at,ends_at,max_spots)
-      VALUES($1,$2,$3,$4,ST_MakePoint($6,$5)::geography,$7,$8,$9) RETURNING id`,
+        `INSERT INTO hangouts(host_id,title,description,place_name,location,starts_at,ends_at,max_spots,meeting_address,place_id)
+      VALUES($1,$2,$3,$4,ST_MakePoint($6,$5)::geography,$7,$8,$9,$10,$11) RETURNING id`,
         [
           uid(req),
           b.title,
@@ -239,6 +272,8 @@ export async function buildApp(
           b.startsAt,
           b.endsAt,
           b.maxSpots,
+          b.meetingAddress,
+          b.placeId ?? null,
         ],
       ),
     );

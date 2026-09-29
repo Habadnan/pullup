@@ -56,7 +56,7 @@ const create = async (host: string, maxSpots: number | null = 1) => {
 };
 before(async () => {
   await db.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public");
-  for (const name of ["001_init.sql", "003_v1.sql"])
+  for (const name of ["001_init.sql", "003_v1.sql", "004_meeting_place.sql"])
     await db.query(
       await readFile(new URL(`../migrations/${name}`, import.meta.url), "utf8"),
     );
@@ -281,17 +281,81 @@ test("deletion needs recent sign-in and removes account and dependent content", 
 
 test("browser preflight permits profile saves and account/attendance deletion", async () => {
   for (const method of ["PUT", "DELETE"]) {
-    const response = await app.inject({ method: "OPTIONS", url: "/me", headers: {
-      origin: "http://localhost:8081",
-      "access-control-request-method": method,
-      "access-control-request-headers": "authorization,content-type",
-    }});
+    const response = await app.inject({
+      method: "OPTIONS",
+      url: "/me",
+      headers: {
+        origin: "http://localhost:8081",
+        "access-control-request-method": method,
+        "access-control-request-headers": "authorization,content-type",
+      },
+    });
     assert.equal(response.statusCode, 204);
-    assert.equal(response.headers["access-control-allow-origin"], "http://localhost:8081");
-    assert.ok(String(response.headers["access-control-allow-methods"]).split(",").map(value => value.trim()).includes(method));
+    assert.equal(
+      response.headers["access-control-allow-origin"],
+      "http://localhost:8081",
+    );
+    assert.ok(
+      String(response.headers["access-control-allow-methods"])
+        .split(",")
+        .map((value) => value.trim())
+        .includes(method),
+    );
   }
-  const denied = await app.inject({ method: "OPTIONS", url: "/me", headers: {
-    origin: "https://untrusted.example", "access-control-request-method": "PUT",
-  }});
+  const denied = await app.inject({
+    method: "OPTIONS",
+    url: "/me",
+    headers: {
+      origin: "https://untrusted.example",
+      "access-control-request-method": "PUT",
+    },
+  });
   assert.equal(denied.headers["access-control-allow-origin"], undefined);
+});
+
+test("selected branch address persists and discovery respects radius in miles", async () => {
+  const created = await request("host", "POST", "/hangouts", {
+    title: "Branch selection test",
+    placeName: "Coffee branch",
+    meetingAddress: "123 Main St",
+    placeId: "node/123",
+    latitude: 40.05,
+    longitude: -74,
+    startsAt: new Date(Date.now() + 3600000).toISOString(),
+    endsAt: new Date(Date.now() + 7200000).toISOString(),
+  });
+  assert.equal(created.statusCode, 201, created.body);
+  const id = created.json().id;
+  const narrow = (
+    await request("guest", "GET", "/hangouts/nearby?lat=40&lng=-74&radius=1609")
+  ).json().hangouts;
+  assert.ok(!narrow.some((h: { id: string }) => h.id === id));
+  const wide = (
+    await request("guest", "GET", "/hangouts/nearby?lat=40&lng=-74&radius=8047")
+  ).json().hangouts;
+  const h = wide.find((h: { id: string }) => h.id === id);
+  assert.equal(h.meetingAddress, "123 Main St");
+  assert.equal(h.placeId, "node/123");
+  assert.ok(h.distanceMiles > 3 && h.distanceMiles < 4);
+});
+test("lookup routes reject unauthenticated callers and invalid ZIP/search inputs", async () => {
+  assert.equal(
+    (await app.inject({ method: "GET", url: "/locations/zip/10001" }))
+      .statusCode,
+    401,
+  );
+  assert.equal(
+    (await request("guest", "GET", "/locations/zip/1234")).statusCode,
+    400,
+  );
+  assert.equal(
+    (
+      await request(
+        "guest",
+        "GET",
+        "/locations/places?q=x&lat=40&lng=-74&miles=100",
+      )
+    ).statusCode,
+    400,
+  );
 });

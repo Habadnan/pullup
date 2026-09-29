@@ -9,23 +9,25 @@ import {
   Screen,
   useAction,
 } from "@/components/ui";
-import { AreaPicker, type Area } from "@/components/area";
+import { AreaPicker, RadiusPicker } from "@/components/area";
+import { useArea } from "@/context/area";
 import { api, type Hangout } from "@/lib/api";
 export default function Nearby() {
-  const [area, setArea] = useState<Area | null>(null);
+  const { area, miles } = useArea();
   const [items, setItems] = useState<Hangout[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [editing, setEditing] = useState(true);
+  const [editing, setEditing] = useState(!area);
   const { run, busy, message } = useAction();
   const load = useCallback(async () => {
     if (!area) return;
     setLoaded(false);
+    setItems([]);
     const result = await api<{ hangouts: Hangout[] }>(
-      `/hangouts/nearby?lat=${area.latitude}&lng=${area.longitude}`,
+      `/hangouts/nearby?lat=${area.latitude}&lng=${area.longitude}&radius=${Math.round(miles * 1609.344)}`,
     );
     setItems(result.hangouts);
     setLoaded(true);
-  }, [area]);
+  }, [area, miles]);
   useFocusEffect(
     useCallback(() => {
       void run(load);
@@ -33,31 +35,26 @@ export default function Nearby() {
   );
   return (
     <Screen>
-      <Heading>Make room for a plan.</Heading>
-      <Copy>
-        Hangouts within 5 km. Your search location is not saved to your profile.
-      </Copy>
-      {editing && (
-        <AreaPicker
-          onChange={(value) => {
-            setItems([]);
-            setLoaded(false);
-            setArea(value);
-            setEditing(false);
-          }}
-        />
-      )}
+      <Heading>Plans around you.</Heading>
+      <Copy>Pick your area and how far you’d like to go.</Copy>
+      {(editing || !area) && <AreaPicker onChange={() => setEditing(false)} />}
       {area && (
         <>
-          <Copy>
-            Searching near {area.latitude.toFixed(3)},{" "}
-            {area.longitude.toFixed(3)}
-          </Copy>
+          <Copy>{area.label}</Copy>
           <Action
             secondary
-            title="Change area"
+            disabled={busy}
+            title={editing ? "Keep this area" : "Change ZIP or location"}
             onPress={() => setEditing(!editing)}
           />
+          <RadiusPicker disabled={busy} />
+          <Copy>
+            Within {miles} miles
+            {area.zip
+              ? " of your ZIP code’s approximate center"
+              : " of your current location"}
+            . Straight-line distance, not driving distance.
+          </Copy>
           <Action
             disabled={busy}
             title={busy ? "Looking nearby…" : "Refresh hangouts"}
@@ -67,7 +64,10 @@ export default function Nearby() {
       )}
       <Notice message={message} />
       {loaded && !items.length && (
-        <Copy>No hangouts nearby yet. Create the first one.</Copy>
+        <Copy>
+          No hangouts within {miles} miles yet. Try a wider radius or create the
+          first one.
+        </Copy>
       )}
       {items.map((item) => (
         <HangoutCard key={item.id} item={item} />

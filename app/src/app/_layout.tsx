@@ -1,3 +1,4 @@
+import { AreaProvider } from "@/context/area";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SessionProvider, useSession } from "@/context/session";
@@ -48,7 +49,9 @@ export default function Layout() {
   return (
     <SessionProvider>
       <StatusBar style="dark" />
-      <Routes />
+      <AreaProvider>
+        <Routes />
+      </AreaProvider>
     </SessionProvider>
   );
 }

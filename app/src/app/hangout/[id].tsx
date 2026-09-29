@@ -55,6 +55,7 @@ export default function Hangout() {
           <Copy>{item.description}</Copy>
           <Card>
             <Copy>{item.placeName}</Copy>
+            {item.meetingAddress ? <Copy>{item.meetingAddress}</Copy> : null}
             <Copy>
               {new Date(item.startsAt).toLocaleString()} –{" "}
               {new Date(item.endsAt).toLocaleString()}
@@ -64,9 +65,6 @@ export default function Hangout() {
               {item.maxSpots === null
                 ? ""
                 : ` · ${Math.max(0, item.maxSpots - item.attendeeCount)} guest spots left`}
-            </Copy>
-            <Copy>
-              Location: {item.latitude.toFixed(5)}, {item.longitude.toFixed(5)}
             </Copy>
           </Card>
           <Action

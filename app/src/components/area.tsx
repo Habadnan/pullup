@@ -1,19 +1,45 @@
 import { useState } from "react";
+import { Linking, Pressable, Text, View } from "react-native";
 import * as Location from "expo-location";
-import { Action, Copy, Field, Notice, useAction } from "./ui";
-export type Area = { latitude: number; longitude: number };
-export function AreaPicker({ onChange }: { onChange: (area: Area) => void }) {
-  const [address, setAddress] = useState("");
-  const [lat, setLat] = useState("");
-  const [lng, setLng] = useState("");
-  const [manual, setManual] = useState(false);
+import { Action, Copy, Field, Notice, colors, useAction } from "./ui";
+import { api } from "@/lib/api";
+import { useArea, type Area, type Radius } from "@/context/area";
+export function AreaPicker({ onChange }: { onChange?: () => void }) {
+  const { area, setArea } = useArea();
+  const [zip, setZip] = useState(area?.zip ?? "");
   const { run, busy, message } = useAction();
+  const choose = (value: Area) => {
+    setArea(value);
+    onChange?.();
+  };
   return (
     <>
+      <Field
+        label="US ZIP code"
+        value={zip}
+        onChangeText={(value) => setZip(value.replace(/\D/g, "").slice(0, 5))}
+        maxLength={5}
+        keyboardType="number-pad"
+        autoComplete="postal-code"
+        placeholder="e.g. 10001"
+      />
+      <Action
+        disabled={busy || zip.length !== 5}
+        title={busy ? "Finding your area…" : "Use ZIP code"}
+        onPress={() =>
+          run(async () => {
+            choose(await api<Area>(`/locations/zip/${zip}`));
+          })
+        }
+      />
+      <Copy>
+        ZIP codes give an approximate starting point. Distances are measured to
+        hangouts, not to other users’ homes.
+      </Copy>
       <Action
         secondary
         disabled={busy}
-        title="Use my current location"
+        title="Use my current location instead"
         onPress={() =>
           run(async () => {
             if (
@@ -21,81 +47,63 @@ export function AreaPicker({ onChange }: { onChange: (area: Area) => void }) {
               "granted"
             )
               throw new Error(
-                "Location access is off. You can enter an area below.",
+                "Location access is off. Enter your ZIP code above instead.",
               );
             const { coords } = await Location.getCurrentPositionAsync({
               accuracy: Location.Accuracy.Balanced,
             });
-            onChange(coords);
-          })
-        }
-      />
-      <Field
-        label="Or search a public place / area"
-        value={address}
-        onChangeText={setAddress}
-        placeholder="Address, city, country"
-      />
-      <Action
-        secondary
-        disabled={busy || !address.trim()}
-        title="Find area"
-        onPress={() =>
-          run(async () => {
-            const results = await Location.geocodeAsync(address.trim());
-            if (!results.length)
-              throw new Error(
-                "No area found. Try a fuller address or enter coordinates.",
-              );
-            onChange(results[0]);
+            choose({
+              latitude: coords.latitude,
+              longitude: coords.longitude,
+              label: "Your current location",
+            });
           })
         }
       />
       <Notice message={message} />
-      <Action
-        secondary
-        title={manual ? "Hide coordinates" : "Enter coordinates instead"}
-        onPress={() => setManual(!manual)}
-      />
-      {manual && (
-        <>
-          <Copy>
-            Useful when location permission or address search is unavailable.
-          </Copy>
-          <Field
-            label="Latitude"
-            value={lat}
-            onChangeText={setLat}
-            keyboardType="numbers-and-punctuation"
-          />
-          <Field
-            label="Longitude"
-            value={lng}
-            onChangeText={setLng}
-            keyboardType="numbers-and-punctuation"
-          />
-          <Action
-            secondary
-            title="Use these coordinates"
-            onPress={() =>
-              run(async () => {
-                const latitude = Number(lat);
-                const longitude = Number(lng);
-                if (
-                  !lat.trim() ||
-                  !lng.trim() ||
-                  !Number.isFinite(latitude) ||
-                  !Number.isFinite(longitude) ||
-                  Math.abs(latitude) > 90 ||
-                  Math.abs(longitude) > 180
-                )
-                  throw new Error("Enter valid latitude and longitude.");
-                onChange({ latitude, longitude });
-              })
-            }
-          />
-        </>
-      )}
+      <Text
+        accessibilityRole="link"
+        onPress={() => void Linking.openURL("https://www.zippopotam.us/")}
+        style={{ color: colors.muted, fontSize: 12 }}
+      >
+        ZIP data: Zippopotam.us / GeoNames
+      </Text>
+    </>
+  );
+}
+export function RadiusPicker({ disabled = false }: { disabled?: boolean }) {
+  const { miles, setMiles } = useArea();
+  return (
+    <>
+      <Copy>Distance</Copy>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {([1, 5, 10, 25] as Radius[]).map((value) => (
+          <Pressable
+            key={value}
+            accessibilityRole="radio"
+            accessibilityLabel={`${value} ${value === 1 ? "mile" : "miles"}`}
+            accessibilityState={{ checked: miles === value, disabled }}
+            disabled={disabled}
+            onPress={() => setMiles(value)}
+            style={{
+              paddingHorizontal: 18,
+              paddingVertical: 14,
+              borderRadius: 24,
+              backgroundColor: miles === value ? colors.green : "#E4EBE3",
+              opacity: disabled ? 0.5 : 1,
+            }}
+          >
+            <Text
+              style={{
+                color: miles === value ? "white" : colors.ink,
+                fontWeight: "600",
+              }}
+            >
+              {value} mi
+            </Text>
+          </Pressable>
+        ))}
+      </View>
     </>
   );
 }

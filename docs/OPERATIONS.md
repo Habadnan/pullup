@@ -22,8 +22,14 @@ Cloud Run can scale to zero; Cloud SQL still costs money while idle. Maximum ins
 
 Keep `.env`, credentials, Terraform state, and `.tfvars` private. Use the attached Cloud Run service account rather than downloaded keys. Firebase Auth administration supports account deletion/revocation checks; database credentials are in Secret Manager.
 
-V1 loads up to 100 nearby/profile hangouts and 100 open reports. Discovery covers 5 km and refreshes manually or when returning to a screen. Rate limits are per instance. The initial audience should be small. Provide a privacy policy and support contact before broader distribution.
+V1 loads up to 100 nearby/profile hangouts and 100 open reports. Discovery offers 1, 5, 10, or 25 miles and refreshes manually or when returning to a screen. Rate limits are per instance. The initial audience should be small. Provide a privacy policy and support contact before broader distribution.
 
 ## Dependency maintenance
 
 The current dependency audit reports moderate transitive advisories in Firebase Admin's optional storage dependency and Expo tooling/router dependencies (`uuid` and `decode-uri-component`). Compatible automatic fixes did not clear every advisory. Do not run a forced audit downgrade that changes the Expo SDK. Recheck upstream patches before broader distribution; the API does not use Storage/Firestore or UUID buffer-generation APIs.
+
+## Location providers
+
+Only ZIP codes are sent to Zippopotam.us. Place queries and the selected search center are sent to Photon; user identity is not included. Provider requests time out and show an error rather than inventing locations. ZIP responses are cached in memory for a day and identical place searches for five minutes, with bounded caches. These caches are not permanent location histories. Lookup routes allow 20 requests/minute per IP per API instance. Search areas reset when the app session ends. Public Photon is for modest usage; arrange hosted capacity before growing traffic.
+
+Business matches retain separate branches and are filtered to the chosen radius and US country code. OpenStreetMap may lack some branches or full street addresses. Users can inspect a result on OpenStreetMap before selecting it. The selected meeting address and OSM place reference are stored with the hangout; raw user location is not stored in the profile. Attribution remains visible alongside search results.

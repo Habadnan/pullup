@@ -9,14 +9,17 @@ import {
   Screen,
   useAction,
 } from "@/components/ui";
-import { AreaPicker, type Area } from "@/components/area";
+import { AreaPicker, RadiusPicker } from "@/components/area";
+import { PlacePicker, type Place } from "@/components/place-picker";
+import { useArea } from "@/context/area";
 import { DateField } from "@/components/date-field";
 import { api } from "@/lib/api";
 export default function Create() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [place, setPlace] = useState("");
-  const [area, setArea] = useState<Area | null>(null);
+  const { area, miles } = useArea();
+  const [place, setPlace] = useState<Place | null>(null);
+  const [editingArea, setEditingArea] = useState(!area);
   const [spots, setSpots] = useState("");
   const [start, setStart] = useState(() => new Date(Date.now() + 3600000));
   const [end, setEnd] = useState(() => new Date(Date.now() + 7200000));
@@ -42,19 +45,43 @@ export default function Create() {
         multiline
         maxLength={500}
       />
-      <Field
-        label="Meeting place"
-        value={place}
-        onChangeText={setPlace}
-        maxLength={120}
-        placeholder="A recognizable public place"
-      />
-      <AreaPicker onChange={setArea} />
-      {area && (
-        <Copy>
-          Meeting location: {area.latitude.toFixed(5)},{" "}
-          {area.longitude.toFixed(5)}. Check this matches your meeting place.
-        </Copy>
+      <Heading>Where are we meeting?</Heading>
+      {place ? (
+        <>
+          <Copy>{place.name}</Copy>
+          <Copy>{place.address}</Copy>
+          <Copy>
+            This is the public meeting location shown to other members.
+          </Copy>
+          <Action
+            secondary
+            title="Choose a different place"
+            onPress={() => setPlace(null)}
+          />
+        </>
+      ) : (
+        <>
+          {(!area || editingArea) && (
+            <AreaPicker onChange={() => setEditingArea(false)} />
+          )}
+          {area && (
+            <>
+              <Copy>Searching near {area.label}</Copy>
+              <Action
+                secondary
+                title={
+                  editingArea ? "Keep this area" : "Change ZIP or location"
+                }
+                onPress={() => setEditingArea(!editingArea)}
+              />
+              <RadiusPicker />
+              <PlacePicker
+                key={`${area.latitude}:${area.longitude}:${miles}`}
+                onSelect={setPlace}
+              />
+            </>
+          )}
+        </>
       )}
       <DateField label="Start" value={start} onChange={setStart} />
       <DateField label="End" value={end} onChange={setEnd} />
@@ -70,7 +97,10 @@ export default function Create() {
         title={busy ? "Creating…" : "Create hangout"}
         onPress={() =>
           run(async () => {
-            if (!area) throw new Error("Choose the meeting location.");
+            if (!place)
+              throw new Error(
+                "Search for a place and choose a location to meet.",
+              );
             const maxSpots = spots.trim() ? Number(spots) : null;
             if (
               maxSpots !== null &&
@@ -82,16 +112,18 @@ export default function Create() {
             const result = await api<{ id: string }>("/hangouts", "POST", {
               title,
               description,
-              placeName: place,
-              ...area,
+              placeName: place.name.slice(0, 120),
+              meetingAddress: place.address.slice(0, 500),
+              placeId: place.id,
+              latitude: place.latitude,
+              longitude: place.longitude,
               startsAt: start.toISOString(),
               endsAt: end.toISOString(),
               maxSpots,
             });
             setTitle("");
             setDescription("");
-            setPlace("");
-            setArea(null);
+            setPlace(null);
             setSpots("");
             router.push({
               pathname: "/hangout/[id]",

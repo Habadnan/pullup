@@ -145,6 +145,13 @@ export function HangoutCard({ item }: { item: Hangout }) {
         </Text>
         <Text style={styles.title}>{item.title}</Text>
         <Copy>{item.placeName}</Copy>
+        {item.distanceMiles !== undefined && (
+          <Copy>
+            {item.distanceMiles < 0.1
+              ? "Less than 0.1 mi away"
+              : `${item.distanceMiles.toFixed(1)} mi away`}
+          </Copy>
+        )}
         <Copy>{new Date(item.startsAt).toLocaleString()}</Copy>
         <Copy>
           {item.attendeeCount} joining

@@ -7,7 +7,7 @@ Run on the intended deployment with two real people/accounts and real inboxes. U
 - [ ] Sign-out, session persistence after restart, and password reset work.
 - [ ] Profile edits persist after reopening the app.
 - [ ] One person creates a future hangout at a public place.
-- [ ] The second finds it through location or manual area selection.
+- [ ] The second finds it through current location or a five-digit US ZIP code.
 - [ ] The second joins; both see the updated attendance.
 - [ ] Duplicate joins do not duplicate attendance; full hangouts cannot be overbooked.
 - [ ] Leaving updates the count and removes the plan from the guest's profile.
@@ -23,3 +23,8 @@ Run on the intended deployment with two real people/accounts and real inboxes. U
 - [ ] Uptime and budget alerts reach the operator.
 
 Automated tests cover database races, permissions, blocking, moderation, validation, expiry, and deletion. They do not prove email delivery, native device behavior, or successful cloud deployment.
+
+- [ ] ZIP codes with leading zeros resolve correctly; invalid/unknown ZIPs show an error.
+- [ ] Switching 1/5/10/25 miles changes hangout results and distance labels.
+- [ ] Searching Starbucks shows distinct nearby branches with addresses; selecting one saves the chosen meeting address.
+- [ ] Changing area/radius clears old place results; no raw coordinate fields appear in the normal flow.

@@ -8,15 +8,15 @@ V1 focuses on one complete experience: **sign up → verify email → create a p
 
 ## V1 scope
 
-| Feature       | Included                                                                                          |
-| ------------- | ------------------------------------------------------------------------------------------------- |
-| Accounts      | Email/password signup, email verification, sign-in/out, password reset, account deletion          |
-| Profiles      | Display name, optional bio, public hosted hangouts; your own profile also shows your joined plans |
-| Hangouts      | Title, description, public meeting place, coordinates, start/end time, optional guest limit       |
-| Discovery     | Nearby list within 5 km, current location or a manually selected area                             |
-| Participation | Details, attendee list, join, leave, accurate available spots                                     |
-| Hosting       | Cancel a hangout and remove an attendee                                                           |
-| Safety        | Block/unblock, report a user or hangout, administrator report review and hangout removal          |
+| Feature       | Included                                                                                                    |
+| ------------- | ----------------------------------------------------------------------------------------------------------- |
+| Accounts      | Email/password signup, email verification, sign-in/out, password reset, account deletion                    |
+| Profiles      | Display name, optional bio, public hosted hangouts; your own profile also shows your joined plans           |
+| Hangouts      | Title, description, selected nearby business/public place and address, start/end time, optional guest limit |
+| Discovery     | US ZIP code or current location; 1, 5, 10, or 25 miles; nearest hangouts first                              |
+| Participation | Details, attendee list, join, leave, accurate available spots                                               |
+| Hosting       | Cancel a hangout and remove an attendee                                                                     |
+| Safety        | Block/unblock, report a user or hangout, administrator report review and hangout removal                    |
 
 Guest limits exclude the host. Cancelled, expired, moderated, and blocked-host hangouts disappear from discovery. A removed guest cannot rejoin that hangout. Blocking removes attendance at each other's hosted hangouts; it does not prevent attending the same third person's event.
 
@@ -89,3 +89,13 @@ TEST_DATABASE_URL=postgres://postgres:password@localhost:5432/pullup_test npm te
 ```
 
 See [operating notes](docs/OPERATIONS.md) for report review, deletion recovery, data visibility, and costs.
+
+## ZIP codes and nearby places
+
+Enter a five-digit US ZIP code (including leading zeros) or use current location. Pick 1, 5, 10, or 25 miles. ZIP-based distances start from an approximate center and are straight-line distances to hangouts, not distances between users.
+
+When creating a hangout, search for a name such as Starbucks and choose a specific branch from real nearby results. Results include addresses when available and distance from the selected area. The app remembers your area/radius while navigating; no ZIP or current location is added to your public profile.
+
+ZIP lookup uses [Zippopotam.us / GeoNames](https://www.zippopotam.us/). Place search uses [Photon](https://photon.komoot.io/) and [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). No Maps billing/key is required. Up to 50 matching places are requested; coverage is not exhaustive and some addresses may be incomplete. The public provider has no availability guarantee. For a larger audience, configure a private/managed Photon endpoint or evaluate another provider.
+
+Existing databases must apply `api/migrations/004_meeting_place.sql` once. Fresh Docker volumes apply all migrations automatically.

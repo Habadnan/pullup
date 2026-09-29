@@ -7,11 +7,14 @@ export type Hangout = {
   title: string;
   description: string;
   placeName: string;
+  meetingAddress: string;
+  placeId: string | null;
   latitude: number;
   longitude: number;
   startsAt: string;
   endsAt: string;
   maxSpots: number | null;
+  distanceMiles?: number;
   attendeeCount: number;
   joined: boolean;
   removed: boolean;

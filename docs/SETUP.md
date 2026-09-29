@@ -15,13 +15,13 @@ References: [Expo Firebase guide](https://docs.expo.dev/guides/using-firebase/),
 
 ## Local API and app
 
-From the repository root, `docker compose up -d` starts PostGIS. A new volume runs `001_init.sql` then `003_v1.sql`; there is no seed migration. Copy `api/.env.example` to `api/.env`, configure it, then run `npm ci` and `npm run dev` inside `api/`. The development script reads `.env`.
+From the repository root, `docker compose up -d` starts PostGIS. A new volume runs `001_init.sql`, `003_v1.sql`, then `004_meeting_place.sql`; there is no seed migration. Copy `api/.env.example` to `api/.env`, configure it, then run `npm ci` and `npm run dev` inside `api/`. The development script reads `.env`.
 
-Existing volumes do not automatically run new migrations. Back up any database you care about, then apply `003_v1.sql` once. It preserves users and public hangouts, cancels legacy campus hangouts rather than exposing them publicly, and removes unused campus/device-token fields. Previously loaded development seed data is not automatically deleted: use a new empty database for real users. Never run integration tests against the app database.
+Existing volumes do not automatically run new migrations. Back up any database you care about, then apply any missing migrations (003 then 004) once. It preserves users and public hangouts, cancels legacy campus hangouts rather than exposing them publicly, and removes unused campus/device-token fields. Previously loaded development seed data is not automatically deleted: use a new empty database for real users. Never run integration tests against the app database.
 
 Copy `app/.env.example` to `app/.env`, fill in every value, then run `npm ci` and `npx expo start` inside `app/`. Use a matching Expo Go version or EAS development build. On a phone, use your computer's LAN IP in the API URL. Restart Expo after environment changes. Native release builds require production values at build time; configure the EAS environment first.
 
-Address search uses the device geocoder and may require location permission on Android. Manual coordinate entry remains available when permission or geocoding is unavailable. Web is a development convenience; native device checks are the release gate.
+US ZIP lookup and nearby business search run through the API; location permission is optional. The free Zippopotam.us/Photon services require outbound HTTPS, not API keys or billing. You can set `PHOTON_URL` on the API to your own trusted Photon `/api/` endpoint. Search is explicit (not on every keystroke), rate-limited, and briefly cached. Native device checks remain the release gate.
 
 ## GCP deployment
 
@@ -49,7 +49,7 @@ Cloning or running checks does not provision anything. The commands below provis
    terraform apply -target=google_sql_database.pullup -target=google_secret_manager_secret_version.database_url
    ```
 
-6. Connect with Cloud SQL Auth Proxy and an authorized database user. Run `001_init.sql` then `003_v1.sql`, once each, on a new database using `psql -v ON_ERROR_STOP=1`. On an existing database with 001 applied, run only 003. Do not run seed SQL or test fixtures.
+6. Connect with Cloud SQL Auth Proxy and an authorized database user. Run `001_init.sql`, `003_v1.sql`, then `004_meeting_place.sql`, once each, on a new database using `psql -v ON_ERROR_STOP=1`. On an existing database with 001 applied, run 003 then 004 (or only 004 if 003 is already applied). Do not run seed SQL or test fixtures.
 7. Run ordinary `terraform plan`, review it, then `terraform apply` for the API, IAM, and monitoring.
 8. Set the app API URL to the `api_url` output, rebuild/restart, and run [acceptance checks](ACCEPTANCE.md).
 9. Move state into a private, versioned GCS backend before collaborating. State contains database credentials; never commit it.
