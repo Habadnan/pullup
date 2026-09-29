@@ -7,8 +7,8 @@ resource "google_cloud_run_v2_service" "api" {
     service_account = google_service_account.api.email
 
     scaling {
-      min_instance_count = 0 # scale to zero overnight to keep costs near free
-      max_instance_count = 5 # caps both cost and Cloud SQL connections (5 x pool of 5)
+      min_instance_count = 0 # API scales down; Cloud SQL still incurs charges
+      max_instance_count = 5 # limits normal API concurrency; not a billing cap
     }
 
     volumes {
@@ -31,12 +31,16 @@ resource "google_cloud_run_v2_service" "api" {
         }
       }
       env {
-        name  = "PHOTOS_BUCKET"
-        value = google_storage_bucket.photos.name
+        name  = "GOOGLE_CLOUD_PROJECT"
+        value = var.project_id
       }
       env {
-        name  = "EVENTS_TOPIC"
-        value = google_pubsub_topic.hangout_events.id
+        name  = "ADMIN_UIDS"
+        value = join(",", var.admin_uids)
+      }
+      env {
+        name  = "CORS_ORIGINS"
+        value = join(",", var.cors_origins)
       }
 
       volume_mounts {
@@ -57,7 +61,7 @@ resource "google_cloud_run_v2_service" "api" {
     ignore_changes = [template[0].containers[0].image, client, client_version]
   }
 
-  depends_on = [google_secret_manager_secret_iam_member.api_db_url]
+  depends_on = [google_secret_manager_secret_iam_member.api_db_url, google_secret_manager_secret_version.database_url, google_project_iam_member.api_roles]
 }
 
 # The mobile app calls the API directly. User identity is enforced in the API with Identity Platform tokens.

@@ -2,3 +2,6 @@ project_id         = "pullup-123456"
 billing_account_id = "000000-000000-000000"
 alert_email        = "you@example.com"
 monthly_budget_usd = 20
+api_image          = "us-central1-docker.pkg.dev/pullup-123456/pullup/api:v1"
+admin_uids         = [] # Actual Firebase operator UIDs
+cors_origins       = [] # Explicit web origins; native apps do not need CORS

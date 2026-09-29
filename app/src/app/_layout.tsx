@@ -1,18 +1,54 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { SessionProvider, useSession } from "@/context/session";
+import { colors, Copy, Heading, Loading, Screen } from "@/components/ui";
+import { configured } from "@/lib/firebase";
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
-
-SplashScreen.preventAutoHideAsync();
-
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+function Routes() {
+  const { user, profile, loading, error } = useSession();
+  if (!configured)
+    return (
+      <Screen>
+        <Heading>PullUp</Heading>
+        <Copy>
+          This build is not connected yet. Configure the Firebase and API
+          environment values, then restart the app.
+        </Copy>
+      </Screen>
+    );
+  if (loading)
+    return (
+      <Screen>
+        <Loading />
+      </Screen>
+    );
+  const ready = Boolean(user?.emailVerified && profile && !error);
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <Stack
+      screenOptions={{
+        headerStyle: { backgroundColor: colors.paper },
+        headerTintColor: colors.ink,
+        headerShadowVisible: false,
+      }}
+    >
+      <Stack.Protected guard={!ready}>
+        <Stack.Screen name="index" options={{ title: "PullUp" }} />
+      </Stack.Protected>
+      <Stack.Protected guard={ready}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="hangout/[id]" options={{ title: "Hangout" }} />
+        <Stack.Screen name="user/[id]" options={{ title: "Profile" }} />
+        <Stack.Screen name="settings" options={{ title: "Account & safety" }} />
+        <Stack.Screen name="reports" options={{ title: "Report review" }} />
+      </Stack.Protected>
+    </Stack>
+  );
+}
+export default function Layout() {
+  return (
+    <SessionProvider>
+      <StatusBar style="dark" />
+      <Routes />
+    </SessionProvider>
   );
 }

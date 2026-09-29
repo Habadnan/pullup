@@ -25,6 +25,16 @@ variable "alert_email" {
 
 variable "api_image" {
   type        = string
-  description = "Initial container image. CI deploys new images after this, so Terraform ignores later changes."
-  default     = "us-docker.pkg.dev/cloudrun/container/hello"
+  description = "Initial image. Build and push the API before applying; Terraform ignores later image deployments."
+}
+
+variable "admin_uids" {
+  type        = list(string)
+  description = "Firebase UIDs allowed to review reports"
+  default     = []
+}
+variable "cors_origins" {
+  type        = list(string)
+  description = "Explicit web origins; native mobile requests do not need CORS"
+  default     = []
 }
