@@ -1,120 +1,91 @@
 # PullUp
 
-**Post what you're doing. Anyone nearby can pull up.**
+**Make a plan. Find your people. Pull up.**
 
-PullUp is a mobile app for spontaneous, real-life hangouts. Post "pickup basketball at the rec center, need 2 more" or "studying in the library till 6", and people nearby can see it on the map and tap *I'm pulling up*. Hangouts expire when they end, so the feed is always what's happening now.
+PullUp is a small mobile app for real, nearby hangouts. Create an account, introduce yourself, post a plan at a public meeting place, and let other members join.
 
-Built with Expo (iOS + Android) on a serverless Google Cloud backend, fully provisioned with Terraform.
+V1 focuses on one complete experience: **sign up → verify email → create a profile → create or discover a hangout → join or leave.** There are no demo accounts, seeded hangouts, or simulated activity. A new database starts empty.
+
+## V1 scope
+
+| Feature       | Included                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------- |
+| Accounts      | Email/password signup, email verification, sign-in/out, password reset, account deletion          |
+| Profiles      | Display name, optional bio, public hosted hangouts; your own profile also shows your joined plans |
+| Hangouts      | Title, description, public meeting place, coordinates, start/end time, optional guest limit       |
+| Discovery     | Nearby list within 5 km, current location or a manually selected area                             |
+| Participation | Details, attendee list, join, leave, accurate available spots                                     |
+| Hosting       | Cancel a hangout and remove an attendee                                                           |
+| Safety        | Block/unblock, report a user or hangout, administrator report review and hangout removal          |
+
+Guest limits exclude the host. Cancelled, expired, moderated, and blocked-host hangouts disappear from discovery. A removed guest cannot rejoin that hangout. Blocking removes attendance at each other's hosted hangouts; it does not prevent attending the same third person's event.
+
+Chat, follows, photos, push notifications, campus verification, maps, and app-store release work are outside V1.
+
+## Current status
+
+The repository contains the V1 app, API, SQL migrations, infrastructure definitions, and automated checks. **It is not a provisioned or verified live deployment.** Firebase configuration, GCP deployment, and the two-person device acceptance check are required before inviting users. See [release checklist](docs/ACCEPTANCE.md).
 
 ## Architecture
 
-```
- Expo app (iOS / Android)
-   │  HTTPS + Identity Platform ID token
-   ▼
- Cloud Run: pullup-api ──────────────► Cloud SQL (Postgres 16 + PostGIS)
-   │   │   │                            hangouts, attendees, users, blocks, reports
-   │   │   └─► Cloud Storage (private) ◄── signed-URL uploads from the app
-   │   │           └─► Cloud Vision SafeSearch (photo moderation)
-   │   └─► Cloud Tasks: hangout-timers ── "starting soon" + expiry
-   └─► Pub/Sub: hangout-events ──► notify worker ──► Firebase Cloud Messaging ──► push
-                     └─► hangout-events-dlq (failed deliveries)
+```text
+Expo app (iOS / Android)
+  ├── Firebase Authentication: email/password, verification, reset
+  └── HTTPS + verified Firebase ID token
+        └── Cloud Run: TypeScript / Fastify API
+              └── Cloud SQL: PostgreSQL + PostGIS
 
- Secret Manager · Artifact Registry · Cloud Monitoring (uptime + alerts) · Billing budget
- Everything in infra/ (Terraform) · CI/CD with GitHub Actions + Workload Identity Federation
+Terraform: API, database, service account, Secret Manager,
+           Artifact Registry, uptime monitoring, budget alerts
+GitHub Actions: build, typecheck, lint, database integration tests, Terraform validation
 ```
 
-## Design decisions
+Cloud Run runs the API without managing servers. PostgreSQL stores the relationships between users, hangouts, and attendance; PostGIS handles nearby searches. Joining locks the hangout row to protect the last available spot. Firebase manages passwords; the API verifies tokens and email verification, including revocation checks. No development authentication bypass exists.
 
-| Decision | Why |
-|---|---|
-| **Cloud Run** over GKE or Compute Engine | Traffic is spiky (lunch, evenings) and near zero overnight. Scale-to-zero keeps cost near $0 without managing a cluster. |
-| **Cloud SQL + PostGIS** over Firestore | "Hangouts within 5 km that haven't ended" is a geo query. PostGIS does it with a GiST index; Firestore would need geohash workarounds. |
-| **Row lock when joining** | Two people tapping the last spot at the same moment can't both get it (`SELECT … FOR UPDATE` in `api/src/server.ts`). |
-| **Cloud Tasks** for expiry and reminders | One task per hangout, fired at the exact time, instead of a cron job polling the whole table. |
-| **Pub/Sub** between the API and notifications | The API responds fast and doesn't fail if push delivery is slow. Retries and a dead-letter topic handle failures. |
-| **Private bucket + signed URLs** | Photos are never publicly listable, and uploads go straight to Cloud Storage instead of through the API. |
-| **One service account per workload** | Least privilege: the API can't send pushes, and the worker can't touch photos. |
-| **Location only while the app is open, never stored as history** | Enough for "near me", better for privacy and battery, and simpler App Store review. |
-| **`max_instance_count = 5`** | Caps cost, and caps Cloud SQL connections (5 instances × pool of 5) under the micro tier's limit. |
+## Start locally
 
-## Repo layout
-
-```
-app/        Expo app (SDK 57, Expo Router, expo-location, expo-maps, expo-notifications)
-api/        Cloud Run API (TypeScript, Fastify, pg) + SQL migrations
-functions/  Pub/Sub workers (notify)
-infra/      Terraform for all GCP resources
-```
-
-## Run it locally
+Use Node.js 22.13+ and Docker. Configure a real Firebase project with Email/Password enabled first; follow [setup and deployment](docs/SETUP.md).
 
 ```bash
-docker compose up -d          # Postgres + PostGIS, runs api/migrations on first start
-cd api && npm install && npm run dev
-cd app && npm install && npx expo run:ios   # development build (maps + push need native code, so not Expo Go)
+docker compose up -d
+cd api
+cp .env.example .env  # fill in GOOGLE_CLOUD_PROJECT
+npm ci
+npm run dev
 ```
 
-Copy `app/.env.example` to `app/.env`. On a physical phone, set `EXPO_PUBLIC_API_URL` to your computer's LAN IP.
-In local dev the API accepts an `x-dev-user` header in place of a real login.
-
-## Deploy to GCP
+In another terminal:
 
 ```bash
-cd infra
-cp terraform.tfvars.example terraform.tfvars   # fill in project, billing account, email
-terraform init && terraform apply
+cd app
+cp .env.example .env  # enter Firebase config and the API URL
+npm ci
+npx expo start
 ```
 
-Then build and push the API image to the `image_repo` output and deploy it to Cloud Run (automated in week 1's CI task).
-Run `api/migrations/001_init.sql` against Cloud SQL once (Cloud SQL Studio or `gcloud sql connect`). Don't run `002_seed_dev.sql` in production.
+On a phone, use your computer's LAN address for `EXPO_PUBLIC_API_URL`. Both devices must be able to reach the API. Create your own account and verify its email; no account is preloaded. Local Postgres credentials are for local development only.
 
----
+## Repository
 
-## Build plan
+- `app/` — Expo Router screens and Firebase client authentication
+- `api/` — authenticated API, database migrations, integration tests
+- `infra/` — the GCP resources needed by V1
+- `docs/` — setup, release acceptance, and operating notes
 
-### Week 1: Foundation
-- [x] Repo scaffold: Expo app, API, Terraform, local PostGIS
-- [x] Schema + migrations (hangouts, attendees, users, blocks, reports, device tokens)
-- [x] API: nearby feed, create hangout, join with spot limits
-- [ ] Create GCP project, turn on billing, `terraform apply`
-- [ ] Move Terraform state to a GCS bucket
-- [ ] GitHub Actions: test → build image → push to Artifact Registry → deploy to Cloud Run, using Workload Identity Federation (no JSON keys)
-- [ ] Identity Platform: email + Sign in with Apple + Google, verify ID tokens in `api/src/auth.ts`
+## Checks
 
-### Week 2: Core app
-- [ ] Sign-in screens
-- [ ] Map view of nearby hangouts (expo-maps) + list view
-- [ ] "Post a hangout" screen: what, where (pin), when, spots, public vs campus
-- [ ] Hangout detail screen with "I'm pulling up" / leave
-- [ ] Profile basics: name, photo (signed-URL upload)
+```bash
+npm run build --prefix api
+npm run typecheck --prefix app
+npm run lint --prefix app
+cd infra && terraform init -backend=false && terraform validate
+```
 
-### Week 3: Real-time and events
-- [ ] Live attendee counts (poll first, then consider WebSockets or Firestore listeners, and write up the trade-off)
-- [ ] Cloud Tasks: expire hangouts, "starting in 15 min" reminders
-- [ ] Pub/Sub → notify worker → FCM push ("Sam is pulling up")
-- [ ] Register device tokens from the app
+API integration tests require a **separate, disposable PostGIS database whose name ends in `_test`**. They rebuild its public schema. Test identities are injected only into the test process and never into a running app or deployed database.
 
-### Week 4: Safety, ops, polish
-- [ ] Report hangout, block user, hide blocked users' content
-- [ ] Photo moderation with Cloud Vision SafeSearch
-- [ ] Campus mode: .edu email verification, `campus` visibility
-- [ ] In-app account deletion
-- [ ] Monitoring dashboard: request latency, error rate, DB connections
-- [ ] Cost write-up: actual monthly cost, and what changes at 10k users
-- [ ] Record a 60-second demo video for this README
+```bash
+cd api
+TEST_DATABASE_URL=postgres://postgres:password@localhost:5432/pullup_test npm test
+```
 
-## App Store and Play Store checklist
-
-- [ ] Apple Developer Program ($99/yr) and Google Play Console ($25 once)
-- [ ] `npx eas-cli@latest init` to link the EAS project
-- [ ] Development build: `eas build --profile development`
-- [ ] **Start the Play closed test early.** New personal accounts need 12+ testers opted in for 14 days before production.
-- [ ] TestFlight build for iOS testers
-- [ ] Privacy policy and support contact (a simple hosted page)
-- [ ] Apple UGC requirements: report, block, content filtering, contact info (week 4 above)
-- [ ] Account deletion inside the app
-- [ ] Sign in with Apple (required because Google sign-in is offered)
-- [ ] Store listing: screenshots, description, age rating, data safety form (Play) and privacy labels (Apple)
-- [ ] `eas build --profile production` → `eas submit`
-- [ ] Ship JS fixes after launch with `eas update`
+See [operating notes](docs/OPERATIONS.md) for report review, deletion recovery, data visibility, and costs.

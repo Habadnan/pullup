@@ -1,29 +1,50 @@
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8080';
-
+import { auth } from "./firebase";
+export type Profile = { id: string; displayName: string; bio: string };
 export type Hangout = {
   id: string;
+  hostId: string;
+  hostName: string;
   title: string;
-  description: string | null;
+  description: string;
   placeName: string;
   latitude: number;
   longitude: number;
   startsAt: string;
   endsAt: string;
-  spotsLeft: number | null;
+  maxSpots: number | null;
   attendeeCount: number;
-  distanceMeters: number;
+  joined: boolean;
+  removed: boolean;
+  cancelledAt: string | null;
 };
-
-export async function fetchNearbyHangouts(latitude: number, longitude: number, radiusMeters = 5000) {
-  const params = new URLSearchParams({
-    lat: String(latitude),
-    lng: String(longitude),
-    radius: String(radiusMeters),
-  });
-  const res = await fetch(`${API_URL}/hangouts/nearby?${params}`);
-  if (!res.ok) {
-    throw new Error(`Failed to load hangouts (${res.status})`);
+export type Detail = Hangout & {
+  attendees: Pick<Profile, "id" | "displayName">[];
+};
+export async function api<T>(
+  path: string,
+  method = "GET",
+  body?: unknown,
+): Promise<T> {
+  const user = auth().currentUser;
+  if (!user) throw new Error("Please sign in.");
+  const token = await user.getIdToken();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
+  try {
+    const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const result = await response.json();
+    if (!response.ok)
+      throw new Error(result.error ?? "Unable to complete request.");
+    return result as T;
+  } finally {
+    clearTimeout(timeout);
   }
-  const body: { hangouts: Hangout[] } = await res.json();
-  return body.hangouts;
 }

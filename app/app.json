@@ -9,8 +9,7 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.habibadnan.pullup",
-      "usesAppleSignIn": true
+      "bundleIdentifier": "com.habibadnan.pullup"
     },
     "android": {
       "adaptiveIcon": {
@@ -36,19 +35,13 @@
           "imageWidth": 76
         }
       ],
-      "expo-maps",
       [
         "expo-location",
         {
           "locationWhenInUsePermission": "PullUp uses your location to show hangouts happening near you."
         }
       ],
-      [
-        "expo-notifications",
-        {
-          "color": "#208AEF"
-        }
-      ]
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true,

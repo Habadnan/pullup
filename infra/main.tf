@@ -4,13 +4,9 @@ locals {
     "sqladmin.googleapis.com",
     "artifactregistry.googleapis.com",
     "secretmanager.googleapis.com",
-    "pubsub.googleapis.com",
-    "cloudtasks.googleapis.com",
     "identitytoolkit.googleapis.com",
-    "vision.googleapis.com",
     "monitoring.googleapis.com",
     "billingbudgets.googleapis.com",
-    "iamcredentials.googleapis.com",
   ]
 }
 
