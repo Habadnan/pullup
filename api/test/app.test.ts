@@ -27,6 +27,7 @@ const auth: IdentityService = {
     removed.add(id);
   },
 };
+process.env.CORS_ORIGINS = "http://localhost:8081";
 const app = await buildApp(db, auth, { logger: false, rateLimit: false });
 const request = (
   user: string,
@@ -276,4 +277,21 @@ test("deletion needs recent sign-in and removes account and dependent content", 
     0,
   );
   assert.equal((await request("delete-me", "GET", "/me")).statusCode, 401);
+});
+
+test("browser preflight permits profile saves and account/attendance deletion", async () => {
+  for (const method of ["PUT", "DELETE"]) {
+    const response = await app.inject({ method: "OPTIONS", url: "/me", headers: {
+      origin: "http://localhost:8081",
+      "access-control-request-method": method,
+      "access-control-request-headers": "authorization,content-type",
+    }});
+    assert.equal(response.statusCode, 204);
+    assert.equal(response.headers["access-control-allow-origin"], "http://localhost:8081");
+    assert.ok(String(response.headers["access-control-allow-methods"]).split(",").map(value => value.trim()).includes(method));
+  }
+  const denied = await app.inject({ method: "OPTIONS", url: "/me", headers: {
+    origin: "https://untrusted.example", "access-control-request-method": "PUT",
+  }});
+  assert.equal(denied.headers["access-control-allow-origin"], undefined);
 });

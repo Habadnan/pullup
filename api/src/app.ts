@@ -65,6 +65,7 @@ export async function buildApp(
   const app = Fastify({ logger: options.logger ?? true, bodyLimit: 16_384 });
   app.decorateRequest("identity", null);
   await app.register(cors, {
+    methods: ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"],
     origin: (process.env.CORS_ORIGINS ?? "").split(",").filter(Boolean),
   });
   await app.register(rateLimit, {

@@ -46,7 +46,7 @@ export default function Welcome() {
           : "Find something to do nearby. Meet up in real life."}
       </Copy>
       <Notice message={message || error} />
-      {info ? <Copy>{info}</Copy> : null}
+      {info && !user?.emailVerified ? <Copy>{info}</Copy> : null}
       {!user ? (
         <>
           <Field
