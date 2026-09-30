@@ -36,9 +36,13 @@ const profile = z.object({
 });
 const hangoutInput = z
   .object({
-    title: z.string().trim().min(1).max(80),
+    title: z
+      .string()
+      .trim()
+      .min(1, "Enter a title for your hangout.")
+      .max(80, "Keep the title under 81 characters."),
     description: z.string().trim().max(500).default(""),
-    placeName: z.string().trim().min(1).max(120),
+    placeName: z.string().trim().min(1, "Choose a meeting place.").max(120),
     meetingAddress: z.string().trim().max(500).default(""),
     placeId: z
       .string()
@@ -52,11 +56,11 @@ const hangoutInput = z
   })
   .refine(
     (b) => new Date(b.endsAt) > new Date(b.startsAt),
-    "End must be after start",
+    "Choose an end time after the start time.",
   )
   .refine(
     (b) => new Date(b.startsAt).getTime() > Date.now(),
-    "Start must be in the future",
+    "Choose a start date and time in the future. Your selected time has already passed.",
   );
 const selectHangout = (
   extra = "",

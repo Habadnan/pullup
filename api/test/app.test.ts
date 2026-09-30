@@ -359,3 +359,18 @@ test("lookup routes reject unauthenticated callers and invalid ZIP/search inputs
     400,
   );
 });
+
+test("hangout validation names the missing title and expired start time", async () => {
+  const result = await request("host", "POST", "/hangouts", {
+    title: "   ",
+    placeName: "Public meeting place",
+    latitude: 40,
+    longitude: -74,
+    startsAt: "2020-01-01T12:00:00Z",
+    endsAt: "2020-01-01T13:00:00Z",
+  });
+  assert.equal(result.statusCode, 400);
+  assert.match(result.json().error, /Enter a title for your hangout/);
+  assert.match(result.json().error, /start date and time in the future/);
+  assert.doesNotMatch(result.json().error, /Too small/);
+});

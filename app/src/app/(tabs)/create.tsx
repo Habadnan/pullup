@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { router } from "expo-router";
+import { useCallback, useRef, useState } from "react";
+import { router, useFocusEffect } from "expo-router";
 import {
   Action,
   Copy,
@@ -23,6 +23,18 @@ export default function Create() {
   const [spots, setSpots] = useState("");
   const [start, setStart] = useState(() => new Date(Date.now() + 3600000));
   const [end, setEnd] = useState(() => new Date(Date.now() + 7200000));
+  const scheduleEdited = useRef(false);
+  const freshTimes = useCallback(() => {
+    const now = Date.now();
+    setStart(new Date(now + 3600000));
+    setEnd(new Date(now + 7200000));
+  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      // Refresh defaults on returning to this tab, but never move a user's chosen time.
+      if (!scheduleEdited.current) freshTimes();
+    }, [freshTimes]),
+  );
   const { run, busy, message } = useAction();
   return (
     <Screen>
@@ -83,8 +95,30 @@ export default function Create() {
           )}
         </>
       )}
-      <DateField label="Start" value={start} onChange={setStart} />
-      <DateField label="End" value={end} onChange={setEnd} />
+      <DateField
+        label="Start"
+        value={start}
+        onChange={(date) => {
+          scheduleEdited.current = true;
+          setStart(date);
+        }}
+      />
+      <DateField
+        label="End"
+        value={end}
+        onChange={(date) => {
+          scheduleEdited.current = true;
+          setEnd(date);
+        }}
+      />
+      <Action
+        secondary
+        title="Reset times: start in one hour"
+        onPress={() => {
+          scheduleEdited.current = false;
+          freshTimes();
+        }}
+      />
       <Field
         label="Guest spots (blank for unlimited; excludes you)"
         value={spots}
@@ -97,6 +131,18 @@ export default function Create() {
         title={busy ? "Creating…" : "Create hangout"}
         onPress={() =>
           run(async () => {
+            if (!title.trim())
+              throw new Error("Enter a title for your hangout.");
+            if (!Number.isFinite(start.getTime()))
+              throw new Error("Choose a valid start date and time.");
+            if (!Number.isFinite(end.getTime()))
+              throw new Error("Choose a valid end date and time.");
+            if (start.getTime() <= Date.now())
+              throw new Error(
+                "Your start time has passed. Choose a future time or tap ‘Reset times: start in one hour’.",
+              );
+            if (end <= start)
+              throw new Error("Choose an end time after the start time.");
             if (!place)
               throw new Error(
                 "Search for a place and choose a location to meet.",
@@ -125,6 +171,8 @@ export default function Create() {
             setDescription("");
             setPlace(null);
             setSpots("");
+            scheduleEdited.current = false;
+            freshTimes();
             router.push({
               pathname: "/hangout/[id]",
               params: { id: result.id },
